@@ -15,11 +15,31 @@ interface Post {
   upvotes: number;
   downvotes: number;
   commentCount: number;
+  videoUrl?: string;   // bucket URL
 }
 
 interface PostItemProps {
   post: Post;
 }
+
+const STREAMLY_BASE = 'https://streamly-sunami.vercel.app/watch?v=';
+
+// Build Streamly watch URL from bucket URL
+const buildStreamlyUrl = (videoUrl?: string | null): string | null => {
+  if (!videoUrl) return null;
+  try {
+    const url = new URL(videoUrl);
+    const parts = url.pathname.split('/');
+    const fileName = parts[parts.length - 1]; // processed-....mp4
+
+    if (!fileName || !fileName.startsWith('processed-')) return null;
+
+    return STREAMLY_BASE + encodeURIComponent(fileName);
+  } catch (e) {
+    console.warn('Invalid videoUrl on post card, cannot build Streamly URL:', videoUrl, e);
+    return null;
+  }
+};
 
 // Define styles for the component
 const styles: Record<string, CSSProperties> = {
@@ -69,6 +89,43 @@ const styles: Record<string, CSSProperties> = {
     color: '#FFF',
     margin: '10px 0',
   },
+
+  // 🔹 Video styles
+  videoContainer: {
+    marginBottom: '12px',
+    borderRadius: '8px',
+    overflow: 'hidden',
+    backgroundColor: '#000',
+    position: 'relative',
+  },
+  videoElement: {
+    width: '100%',
+    // maxHeight: '260px',
+    display: 'block',
+  },
+  askAiButton: {
+    position: 'absolute',
+    top: '10px',
+    right: '10px',
+    padding: '5px 12px',
+    borderRadius: '999px',
+    border: '1px solid #ccff59',
+    backgroundColor: 'rgba(0, 0, 0, 0.75)',
+    color: '#ccff59',
+    fontSize: '11px',
+    fontWeight: 500,
+    cursor: 'pointer',
+    display: 'flex',
+    alignItems: 'center',
+    gap: '5px',
+    transition: 'background-color 0.15s ease, transform 0.15s ease, opacity 0.15s ease',
+    opacity: 0.95,
+  },
+  askAiButtonHover: {
+    backgroundColor: 'rgba(204, 255, 89, 0.15)',
+    transform: 'translateY(-1px)',
+  },
+
   postContent: {
     fontSize: '14px',
     color: '#CCC',
@@ -133,7 +190,10 @@ const PostItem: React.FC<PostItemProps> = ({ post }) => {
   const navigate = useNavigate();
   const [isHovered, setIsHovered] = useState(false);
   const [currentPost, setCurrentPost] = useState(post);
+  const [hoverState, setHoverState] = useState<Record<string, boolean>>({});
   
+  const streamlyUrl = buildStreamlyUrl(currentPost.videoUrl);
+
   // Truncate content for preview
   const truncatedContent = currentPost.content.length > 150 
     ? currentPost.content.substring(0, 150) + '...' 
@@ -153,11 +213,11 @@ const PostItem: React.FC<PostItemProps> = ({ post }) => {
     navigate(`/community/post/${currentPost.id}`);
   };
   
-  // Handle click on voting system to prevent navigation
-  const handleVotingClick = (e: React.MouseEvent) => {
+  // Prevent navigation when interacting with inner elements
+  const stopPropagation = (e: React.MouseEvent) => {
     e.stopPropagation();
   };
-  
+
   return (
     <div 
       style={{
@@ -185,10 +245,46 @@ const PostItem: React.FC<PostItemProps> = ({ post }) => {
       </div>
       
       <h3 style={styles.postTitle}>{currentPost.title}</h3>
+
+      {/* 🔹 Inline video preview if present */}
+      {currentPost.videoUrl && (
+        <div
+          style={styles.videoContainer}
+          onClick={stopPropagation}
+          onMouseEnter={() => setHoverState(s => ({ ...s, videoAskAi: true }))}
+          onMouseLeave={() => setHoverState(s => ({ ...s, videoAskAi: false }))}
+        >
+          <video
+            style={styles.videoElement}
+            src={currentPost.videoUrl}
+            controls
+          />
+          {hoverState.videoAskAi && streamlyUrl && (
+            <button
+              type="button"
+              style={{
+                ...styles.askAiButton,
+                ...(hoverState.askAiHover ? styles.askAiButtonHover : {}),
+              }}
+              onMouseEnter={() => setHoverState(s => ({ ...s, askAiHover: true }))}
+              onMouseLeave={() => setHoverState(s => ({ ...s, askAiHover: false }))}
+              onClick={e => {
+                e.stopPropagation();
+                console.log('Ask AI from feed ->', streamlyUrl);
+                window.open(streamlyUrl, '_blank', 'noopener,noreferrer');
+              }}
+            >
+              <span>✨</span>
+              <span>Ask AI</span>
+            </button>
+          )}
+        </div>
+      )}
+
       <p style={styles.postContent}>{truncatedContent}</p>
       
       <div style={styles.postFooter}>
-        <div onClick={handleVotingClick}>
+        <div onClick={stopPropagation}>
           <VotingSystem 
             postId={currentPost.id} 
             currentUpvotes={currentPost.upvotes}

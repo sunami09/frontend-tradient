@@ -17,6 +17,7 @@ interface Post {
   upvotes: number;
   downvotes: number;
   commentCount: number;
+  videoUrl?: string;   // 👈 NEW: optional video URL
 }
 
 // Define styles
@@ -131,12 +132,11 @@ const Community: React.FC = () => {
     };
   }, []);
   
-  // Fetch posts on component mount
+  // Fetch posts on component mount / tab change
   useEffect(() => {
     const fetchPosts = async () => {
       setLoading(true);
       try {
-        // Create query based on active tab
         let postsQuery;
         if (activeTab === 'recent') {
           postsQuery = query(
@@ -151,7 +151,6 @@ const Community: React.FC = () => {
             limit(10)
           );
         } else {
-          // Default to recent
           postsQuery = query(
             collection(db, 'posts'),
             orderBy('createdAt', 'desc'),
@@ -162,10 +161,10 @@ const Community: React.FC = () => {
         const querySnapshot = await getDocs(postsQuery);
         const fetchedPosts: Post[] = [];
         
-        querySnapshot.forEach((doc) => {
+        querySnapshot.forEach((docSnap) => {
           fetchedPosts.push({
-            id: doc.id,
-            ...doc.data()
+            id: docSnap.id,
+            ...docSnap.data()
           } as Post);
         });
         
@@ -180,7 +179,6 @@ const Community: React.FC = () => {
     fetchPosts();
   }, [activeTab]);
   
-  // Handle tab change
   const handleTabChange = (tab: string) => {
     setActiveTab(tab);
   };
@@ -219,7 +217,6 @@ const Community: React.FC = () => {
           Popular
         </div>
       </div>
-      
       
       {loading ? (
         <div style={styles.loadingContainer}>

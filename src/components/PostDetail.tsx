@@ -42,12 +42,33 @@ interface Post {
   upvotes: number;
   downvotes: number;
   commentCount: number;
+  videoUrl?: string; // bucket URL if attached
 }
 
 interface CommentState {
   roots: Comment[];
   replies: Comment[];
 }
+
+const STREAMLY_BASE = 'https://streamly-sunami.vercel.app/watch?v=';
+
+// Build Streamly watch URL from bucket URL
+const buildStreamlyUrl = (videoUrl?: string | null): string | null => {
+  if (!videoUrl) return null;
+  try {
+    const url = new URL(videoUrl);
+    const parts = url.pathname.split('/');
+    const fileName = parts[parts.length - 1]; // processed-....mp4
+
+    if (!fileName || !fileName.startsWith('processed-')) return null;
+
+    // watch URL looks like: .../watch?v=processed-XYZ.mp4
+    return STREAMLY_BASE + encodeURIComponent(fileName);
+  } catch (e) {
+    console.warn('Invalid videoUrl, cannot build Streamly URL:', videoUrl, e);
+    return null;
+  }
+};
 
 const styles: Record<string, CSSProperties> = {
   container: {
@@ -106,8 +127,45 @@ const styles: Record<string, CSSProperties> = {
     fontSize: '24px',
     fontWeight: 600,
     color: '#FFF',
-    margin: '0 0 20px',
+    margin: '0 0 16px',
   },
+
+  // Video styles
+  videoContainer: {
+    marginBottom: '18px',
+    borderRadius: '10px',
+    overflow: 'hidden',
+    backgroundColor: '#000',
+    position: 'relative',
+  },
+  videoElement: {
+    width: '100%',
+    // maxHeight: '380px',
+    display: 'block',
+  },
+  askAiButton: {
+    position: 'absolute',
+    top: '12px',
+    right: '12px',
+    padding: '6px 14px',
+    borderRadius: '999px',
+    border: '1px solid #ccff59',
+    backgroundColor: 'rgba(0, 0, 0, 0.75)',
+    color: '#ccff59',
+    fontSize: '12px',
+    fontWeight: 500,
+    cursor: 'pointer',
+    display: 'flex',
+    alignItems: 'center',
+    gap: '6px',
+    transition: 'background-color 0.15s ease, transform 0.15s ease, opacity 0.15s ease',
+    opacity: 0.95,
+  },
+  askAiButtonHover: {
+    backgroundColor: 'rgba(204, 255, 89, 0.15)',
+    transform: 'translateY(-1px)',
+  },
+
   postContent: {
     fontSize: '16px',
     lineHeight: 1.6,
@@ -289,7 +347,6 @@ const PostDetail: React.FC = () => {
         downvotes: 0,
       });
       await updateDoc(doc(db, 'posts', post.id), { commentCount: increment(1) });
-      // onSnapshot will pick up new comment automatically
       return true;
     } catch (err) {
       console.error('Error adding comment:', err);
@@ -326,6 +383,8 @@ const PostDetail: React.FC = () => {
     );
   }
 
+  const streamlyUrl = buildStreamlyUrl(post.videoUrl);
+
   return (
     <div style={styles.container}>
       <div
@@ -358,6 +417,41 @@ const PostDetail: React.FC = () => {
         </div>
 
         <h1 style={styles.postTitle}>{post.title}</h1>
+
+        {/* Full-size video at top of detail page if there is one */}
+        {post.videoUrl && (
+          <div
+            style={styles.videoContainer}
+            onMouseEnter={() => setHoverState(s => ({ ...s, videoAskAi: true }))}
+            onMouseLeave={() => setHoverState(s => ({ ...s, videoAskAi: false }))}
+          >
+            <video
+              style={styles.videoElement}
+              src={post.videoUrl}
+              controls
+            />
+            {hoverState.videoAskAi && streamlyUrl && (
+              <button
+                type="button"
+                style={{
+                  ...styles.askAiButton,
+                  ...(hoverState.askAiHover ? styles.askAiButtonHover : {}),
+                }}
+                onMouseEnter={() => setHoverState(s => ({ ...s, askAiHover: true }))}
+                onMouseLeave={() => setHoverState(s => ({ ...s, askAiHover: false }))}
+                onClick={e => {
+                  e.stopPropagation();
+                  console.log('Ask AI ->', streamlyUrl);
+                  window.open(streamlyUrl, '_blank', 'noopener,noreferrer');
+                }}
+              >
+                <span>✨</span>
+                <span>Ask AI</span>
+              </button>
+            )}
+          </div>
+        )}
+
         <div style={styles.postContent}>{post.content}</div>
 
         <div style={styles.postFooter}>
